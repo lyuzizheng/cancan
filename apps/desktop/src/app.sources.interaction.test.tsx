@@ -237,6 +237,28 @@ describe("Money Source management", () => {
     expect(container.textContent).toContain("Needs attention");
   });
 
+  it("can open another source after leaving a pending detail request", async () => {
+    const pending = Promise.withResolvers<MoneySourceDetail>();
+    const api = createApi({
+      getMoneySourceDetail: vi.fn()
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValue(sourceDetail({ ...otherMoneySource, documents: [availableDocument] })),
+      listMoneySources: vi.fn(async () => [moneySource, otherMoneySource]),
+    });
+
+    await mount(api, "sources");
+    await openSource();
+    await backToSources();
+    await openSource(otherMoneySource.displayName);
+    expect(container.textContent).toContain(availableDocument.originalFilename);
+
+    await act(async () => {
+      pending.resolve(sourceDetail());
+      await settle();
+    });
+    expect(container.textContent).toContain(availableDocument.originalFilename);
+  });
+
   it("offers the statement-password actions the detail reports", async () => {
     const waitingDocument = sourceDocument({
       attentionReason: "password_required",

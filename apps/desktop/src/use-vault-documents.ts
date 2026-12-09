@@ -269,6 +269,7 @@ export function useVaultDocuments({
     documentLoadRequestId.current = requestId;
     selectedMoneySourceIdRef.current = null;
     setSelectedMoneySourceId(null);
+    setLoadingDocuments(false);
     setSourceDocuments((current) => current.map((entry) => ({
       ...entry,
       detail: null,
