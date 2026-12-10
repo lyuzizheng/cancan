@@ -365,25 +365,24 @@ export function useVaultDocuments({
     setSourceDialog((current) => current === null
       ? current
       : { ...current, busy: true, error: null });
-    const result = await runGuarded(command, {
+    await runGuarded(async () => {
+      await command();
+      if (sourceDialogRequestId.current !== requestId) {
+        return;
+      }
+      await afterSuccess();
+      if (sourceDialogRequestId.current === requestId) {
+        setSourceDialog(null);
+      }
+    }, {
       onError: (message) => {
         if (sourceDialogRequestId.current === requestId) {
           setSourceDialog((current) => current === null
             ? current
-            : { ...current, error: message });
+            : { ...current, busy: false, error: message });
         }
       },
     });
-    if (result === null || sourceDialogRequestId.current !== requestId) {
-      setSourceDialog((current) => current === null
-        ? current
-        : { ...current, busy: false });
-      return;
-    }
-    await afterSuccess();
-    if (sourceDialogRequestId.current === requestId) {
-      setSourceDialog(null);
-    }
   }, [runGuarded]);
 
   const createMoneySource = useCallback(async () => {
