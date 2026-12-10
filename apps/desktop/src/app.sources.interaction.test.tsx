@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type {
   MoneySourceDetail,
@@ -27,6 +28,7 @@ import {
   settle,
   sourceDocument,
 } from "./test-support/app-harness";
+import { createVaultApi } from "./vault-api";
 
 installAppHarness();
 
@@ -264,14 +266,22 @@ describe("Money Source management", () => {
       attentionReason: "password_required",
       documentStatus: "needs_attention",
     });
+    // Tauri serializes a successful Rust unit response as JSON null.
+    const invoke = vi.fn(async () => null)
+      .mockRejectedValueOnce({ code: "runtime_unavailable" });
+    mockIPC(invoke);
+    onTestFinished(clearMocks);
     const api = createApi({
-      getMoneySourceDetail: vi.fn(async () => sourceDetail({
-        actions: {
-          canEnterStatementPassword: true,
-          hasSavedStatementPassword: true,
-        },
-        documents: [waitingDocument],
-      })),
+      removeStatementPassword: createVaultApi().removeStatementPassword,
+      getMoneySourceDetail: vi.fn<() => Promise<MoneySourceDetail>>()
+        .mockResolvedValueOnce(sourceDetail({
+          actions: { canEnterStatementPassword: true, hasSavedStatementPassword: true },
+          documents: [waitingDocument],
+        }))
+        .mockResolvedValue(sourceDetail({
+          actions: { canEnterStatementPassword: true, hasSavedStatementPassword: false },
+          documents: [waitingDocument],
+        })),
       listMoneySources: vi.fn(async () => [moneySource]),
       listStatementPasswordSources: vi.fn(async () => [
         {
@@ -301,11 +311,16 @@ describe("Money Source management", () => {
     );
     await clickDialogButton("Remove saved password");
 
-    expect(api.removeStatementPassword).toHaveBeenCalledWith(
-      moneySource.moneySourceId,
-    );
+    expect(bodyDialog().textContent).toContain("CanCan is busy finishing another task.");
+    expect(dialogButton("Remove saved password").disabled).toBe(false);
+    await clickDialogButton("Remove saved password");
+
+    expect(invoke).toHaveBeenLastCalledWith("remove_statement_password", {
+      moneySourceId: moneySource.moneySourceId,
+    });
     noBodyDialog();
     expect(container.textContent).toContain("Saved statement password removed");
+    expect(container.textContent).not.toContain("Remove saved password");
   });
 
   it("renders the evidence list with document states inside the detail view", async () => {
